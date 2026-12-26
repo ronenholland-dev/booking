@@ -8,6 +8,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- reCAPTCHA Enterprise — נטען פעם אחת, כאן, לפני כל ספריית Firebase.
+     שני צרכנים משתמשים באותו מפתח: App Check (Firestore) ואימות הטלפון
+     ב-SMS (Fraud Defense). כשכל אחד מהם טען את הסקריפט בעצמו, השני קיבל
+     "Invalid site key or not loaded in api.js" (27.12.2026). המפתח זהה
+     ל-CONFIG.appCheckKey למטה — לשנות בשני המקומות יחד. -->
+<script src="https://www.google.com/recaptcha/enterprise.js?render=6LceMa8tAAAAAIf6It6jVqo6eKwDCZAhO0JkE543&hl=iw"></script>
 
 <!-- ══════════════════════════════════════════════════════════════════
      Google Tag Manager — קונטיינר GTM-TW674CWJ
@@ -191,6 +197,15 @@ input.err,textarea.err{border-color:#c0392b}
 .err-msg.on{display:block}
 .privacy{font-size:14px;color:var(--muted);line-height:1.55;margin:0 0 22px}
 
+/* ── אימות נייד (SMS) ── */
+.otp-lead{font-size:16px;color:var(--text);line-height:1.6;margin:0 0 18px}
+.otp-lead b{color:var(--navy);direction:ltr;unicode-bidi:embed}
+input.otp{direction:ltr;text-align:center;font-size:28px;letter-spacing:10px;font-weight:700;padding:14px}
+.otp-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-6px 0 18px;font-size:14px;color:var(--muted)}
+.otp-row button{background:none;border:none;font-family:inherit;font-size:14px;color:var(--navy);text-decoration:underline;cursor:pointer;padding:6px 0}
+.otp-row button:disabled{color:var(--muted);text-decoration:none;cursor:default}
+#recaptcha-container{position:fixed;bottom:0;left:0}
+
 /* ── אישור ── */
 .ok-circle{
   width:82px;height:82px;border-radius:50%;background:var(--sage);
@@ -230,6 +245,9 @@ input.err,textarea.err{border-color:#c0392b}
   <div class="body" id="body"></div>
 </div>
 
+<!-- עוגן ל-reCAPTCHA הבלתי-נראה של אימות הטלפון. חייב להיות מחוץ
+     ל-#body, כי התוכן שם נמחק ונבנה מחדש בכל מעבר מסך. -->
+<div id="recaptcha-container"></div>
 <div id="debug"></div>
 
 <script>
@@ -327,6 +345,28 @@ const TEXTS = {
        החסימה היה מרמז שיש בו פגם, וזה פשוט לא נכון. */
     errBlocked:  'לא ניתן לקבוע את התור המבוקש.\nנא לפנות ישירות למרפאה בהודעת ווטסאפ 052-227-0070',
     errHasAppt:  'כבר קיים לך תור עתידי במרפאה.\nלשינוי המועד או לקביעת תור נוסף, פנו אלינו בווטסאפ 052-227-0070'
+  },
+
+  /* ── מסך 5ב: אימות הנייד ב-SMS ──────────────────────────────────
+     נוסף 27.12.2026 אחרי שבמוצ"ש 26.12 מישהו הזין ארבע הזמנות עם
+     ניידים של אנשים אחרים. התור נכתב רק אחרי שהקוד שנשלח לנייד
+     שהוקלד הוקש בחזרה — כך אי אפשר לקבוע תור על שם מספר שאינו שלך. */
+  s5v: {
+    heading:   'אימות מספר הנייד',
+    lead:      'שלחנו קוד בן 6 ספרות ב-SMS למספר',
+    lead2:     'נא להקליד אותו כאן כדי להשלים את שריון התור.',
+    codeLbl:   'קוד האימות',
+    cta:       'אישור ושריון התור',
+    resend:    'לא קיבלתי — שלחו שוב',
+    resendIn:  'אפשר לשלוח שוב בעוד {s} שניות',
+    fixPhone:  '← תיקון מספר הנייד',
+    sending:   'שולח קוד…',
+    checking:  'בודק…',
+    errCode:   'הקוד שגוי. נא לבדוק ולנסות שוב.',
+    errExpired:'תוקף הקוד פג. נא ללחוץ על "שלחו שוב".',
+    errTooMany:'נשלחו יותר מדי קודים למספר הזה. נא לנסות שוב בעוד כשעה, או לפנות אלינו בווטסאפ 052-227-0070.',
+    errPhone:  'לא הצלחנו לשלוח SMS למספר הזה. נא לבדוק את המספר, או לפנות אלינו בווטסאפ 052-227-0070.',
+    errGeneric:'אימות הנייד נכשל כרגע. נא לנסות שוב, או לפנות אלינו בווטסאפ 052-227-0070.'
   },
 
   /* ── מסך 6: אישור ── */
@@ -1010,8 +1050,27 @@ const Store = (() => {
     if (CONFIG.demoMode) return null;
     if (ready) return ready;
     ready = (async () => {
-      const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
-      const app = appMod.initializeApp(CONFIG.firebase);
+      const appMod = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js');
+      /* ⚠️ אפליקציה בשם, לא ברירת המחדל. staff.html רץ על אותו דומיין
+         ושומר את התחברות הצוות תחת המפתח של [DEFAULT]. אם גם המטופל
+         היה מתחבר (אימות הנייד) תחת [DEFAULT], הוא היה דורס את ההתחברות
+         של עתליה באותו דפדפן — ראינו את זה בבדיקה ב-27.12.2026: אחרי
+         הזמנת ניסיון, staff.html הציג "אין תורים". השם הנפרד + אחסון
+         בזיכרון בלבד (למטה) מבודדים את השניים לחלוטין. */
+      const app = appMod.initializeApp(CONFIG.firebase, 'patient-booking');
+
+      /* ממתינים לסקריפט של reCAPTCHA Enterprise שנטען ב-<head>, כדי
+         ש-App Check ואימות הטלפון ימצאו אותו מוכן ולא יטענו עותק משלהם. */
+      await new Promise((resolve) => {
+        const t0 = Date.now();
+        const poll = () => {
+          const g = window.grecaptcha && window.grecaptcha.enterprise;
+          if (g && g.ready) { g.ready(resolve); return; }
+          if (Date.now() - t0 > 6000) { Debug.log('recaptcha script לא נטען בזמן'); resolve(); return; }
+          setTimeout(poll, 50);
+        };
+        poll();
+      });
 
       /* App Check — חייב לרוץ לפני הפנייה הראשונה ל-Firestore, אחרת
          הבקשות יוצאות בלי אסימון. נכשל בשקט: אם reCAPTCHA לא נטען
@@ -1019,7 +1078,7 @@ const Store = (() => {
          שהמסך ייתקע. במצב Monitor ממילא שום דבר לא נחסם. */
       if (CONFIG.appCheckKey) {
         try {
-          const ac = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js');
+          const ac = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js');
           ac.initializeAppCheck(app, {
             provider: new ac.ReCaptchaEnterpriseProvider(CONFIG.appCheckKey),
             isTokenAutoRefreshEnabled: true
@@ -1030,13 +1089,99 @@ const Store = (() => {
         }
       }
 
-      fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+      fs = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');
       db = fs.getFirestore(app);
       Debug.log('firestore connected', CONFIG.firebase.projectId);
+
+      /* Authentication — רק לאימות הנייד ב-SMS. נטען אחרי Firestore כדי
+         שכישלון כאן (חוסם פרסומות שמפיל את reCAPTCHA) לא ימנע את טעינת
+         הלוח; הכישלון יתגלה רק בשלב שליחת הקוד, עם הודעה ברורה. */
+      try {
+        au = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js');
+        /* inMemoryPersistence: האימות חי רק עד שהדף נסגר. לא נכתב דבר
+           ל-IndexedDB/localStorage, ולכן אינו נוגע בהתחברות הצוות ואינו
+           נשאר במכשיר משותף. למטופל שרענן את הדף פשוט יישלח קוד מחדש. */
+        auth = au.initializeAuth(app, { persistence: au.inMemoryPersistence,
+                                        popupRedirectResolver: undefined });
+        auth.languageCode = 'he';          // ה-SMS של Firebase יישלח בעברית
+        /* reCAPTCHA Enterprise לאימות הטלפון (Fraud Defense → SMS defense,
+           הופעל בקונסולה 27.12.2026). בלי זה Firebase נופל ל-reCAPTCHA v2
+           הישן, ושכבת מניעת ההונאה שלו חסמה שליחה למספרים ישראליים
+           אמיתיים עם auth/error-code:-39 (503). דורש SDK 11+. */
+        try { await au.initializeRecaptchaConfig(auth); Debug.log('recaptcha enterprise config ok'); }
+        catch (e) { Debug.log('recaptcha config נכשל (ממשיכים עם v2)', String(e && e.code || e)); }
+        Debug.log('auth ready');
+      } catch (e) {
+        Debug.log('auth לא נטען', String(e && e.message || e));
+      }
       return db;
     })();
     return ready;
   }
+
+  /* ── אימות הנייד ב-SMS ─────────────────────────────────────────────
+     Firebase Phone Authentication: שולח SMS עם קוד, ומי שמקיש אותו
+     בחזרה מקבל אסימון שבו phone_number = המספר שאומת. חוקי Firestore
+     דורשים שהנייד ברשומת התור יהיה זהה לנייד שבאסימון — כך אי אפשר
+     לקבוע תור על שם מספר שאינו ברשותך, ויהיה הקוד בצד הלקוח אשר יהיה.
+
+     reCAPTCHA בלתי-נראה: Firebase מחייב אותו לפני כל שליחת SMS כדי
+     שאי אפשר יהיה להציף מספרים. ברוב המקרים המטופל לא רואה כלום;
+     דפדפן חשוד יקבל חידה. ה-verifier נוצר פעם אחת ונשמר — יצירה
+     חוזרת על אותו עוגן זורקת שגיאה. */
+  let au = null, auth = null, verifier = null, pending = null;
+
+  function toE164(local) {                 // 0521234567 → +972521234567
+    const d = normPhone(local);
+    return d ? '+972' + d.slice(1) : '';
+  }
+
+  async function sendCode(phoneLocal) {
+    if (CONFIG.demoMode) { pending = { demo: true, phone: phoneLocal }; return { ok: true }; }
+    await init();
+    if (!auth) return { ok: false, code: 'auth/unavailable' };
+    const e164 = toE164(phoneLocal);
+    if (!e164) return { ok: false, code: 'auth/invalid-phone-number' };
+    try {
+      if (!verifier) {
+        verifier = new au.RecaptchaVerifier(auth, 'recaptcha-container', { size: 'invisible' });
+      }
+      pending = await au.signInWithPhoneNumber(auth, e164, verifier);
+      pending.phone = phoneLocal;
+      Debug.log('otp sent', e164);
+      return { ok: true };
+    } catch (e) {
+      Debug.log('otp send failed', String(e && e.code || e));
+      /* אחרי כישלון ה-widget של reCAPTCHA נשאר במצב "משומש"; מאפסים
+         כדי שהניסיון הבא יתחיל נקי. */
+      try { verifier && verifier.clear(); } catch (_) {}
+      verifier = null;
+      return { ok: false, code: (e && e.code) || 'auth/unknown' };
+    }
+  }
+
+  async function confirmCode(code) {
+    if (!pending) return { ok: false, code: 'auth/no-pending' };
+    if (pending.demo) return { ok: true, phone: pending.phone, uid: 'demo' };
+    try {
+      const cred = await pending.confirm(code);
+      const u = cred.user;
+      Debug.log('otp verified', u.phoneNumber);
+      return { ok: true, phone: pending.phone, uid: u.uid, e164: u.phoneNumber };
+    } catch (e) {
+      Debug.log('otp confirm failed', String(e && e.code || e));
+      return { ok: false, code: (e && e.code) || 'auth/unknown' };
+    }
+  }
+
+  /* הנייד שכבר אומת בדפדפן הזה (אם יש), בפורמט מקומי. מאפשר למטופל
+     שתיקן שגיאת הקלדה בשם לא לקבל SMS שני על אותו מספר. */
+  function verifiedPhone() {
+    const u = auth && auth.currentUser;
+    if (!u || !u.phoneNumber) return '';
+    return normPhone(u.phoneNumber);
+  }
+  const verifiedUid = () => (auth && auth.currentUser) ? auth.currentUser.uid : null;
 
   const expired = (e) => e && Date.now() > e;
 
@@ -1207,7 +1352,8 @@ const Store = (() => {
     }
   }
 
-  return { init, range, day, schedule, hold, release, book, claimPatient, releaseClaim };
+  return { init, range, day, schedule, hold, release, book, claimPatient, releaseClaim,
+           sendCode, confirmCode, verifiedPhone, verifiedUid, toE164 };
 })();
 
 
@@ -1232,7 +1378,8 @@ const state = {
   monthsReady: new Set(),
   holdId:      null,       // מזהה השמירה הזמנית הפעילה
   heldDate:    null,
-  heldUnits:   null
+  heldUnits:   null,
+  otp:         { phone: '', sentAt: 0 }   // לאיזה נייד נשלח הקוד האחרון
 };
 
 /* ── נרמול מזהי מטופל ───────────────────────────────────────────────
@@ -1287,6 +1434,7 @@ function render() {
     s3: drawDetails,
     s4: drawCalendar,
     s5: drawForm,
+    s5v: drawVerify,
     s6: drawConfirm
   }[state.screen];
   r();
@@ -1628,6 +1776,120 @@ function submit() {
     return;
   }
 
+  /* ── שער אימות הנייד ─────────────────────────────────────────────
+     התור נכתב רק מדפדפן שבו המספר שהוקלד אומת ב-SMS. אם המספר הזה
+     כבר אומת כאן (למשל אחרי תיקון שם) — ממשיכים ישר; אחרת שולחים קוד
+     ועוברים למסך ההקלדה. finalizeBooking() הוא מה שהיה כאן קודם. */
+  if (Store.verifiedPhone() === phone) { finalizeBooking(btn); return; }
+
+  btn.disabled = true;
+  const label0 = btn.textContent;
+  btn.textContent = TEXTS.s5v.sending;
+  Store.sendCode(phone).then(r => {
+    if (r.ok) {
+      state.otp = { phone, sentAt: Date.now() };
+      Track.step('otp_sent');
+      go('s5v');
+      return;
+    }
+    btn.disabled = false; btn.textContent = label0;
+    Track.step('otp_send_failed', { reason: r.code });
+    alert(otpErrorText(r.code));
+  });
+}
+
+/* הודעה למטופל לפי קוד השגיאה של Firebase Auth */
+function otpErrorText(code) {
+  const v = TEXTS.s5v;
+  switch (code) {
+    case 'auth/invalid-verification-code': return v.errCode;
+    case 'auth/code-expired':              return v.errExpired;
+    case 'auth/too-many-requests':
+    case 'auth/quota-exceeded':            return v.errTooMany;
+    case 'auth/invalid-phone-number':
+    case 'auth/missing-phone-number':
+    case 'auth/unsupported-first-factor':  return v.errPhone;
+    default:                               return v.errGeneric;
+  }
+}
+
+/* ── מסך 5ב: הקלדת הקוד ── */
+function drawVerify() {
+  const v = TEXTS.s5v;
+  const ph = state.otp.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+  setHeader(v.heading, []);
+  $body().innerHTML = `
+    <p class="otp-lead">${esc(v.lead)} <b>${esc(ph)}</b>.<br>${esc(v.lead2)}</p>
+    <label class="fld"><span class="lbl">${esc(v.codeLbl)}</span>
+      <input id="fCode" class="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+      <span class="err-msg" id="eCode">${esc(v.errCode)}</span></label>
+    <div class="otp-row">
+      <button type="button" id="resendBtn" disabled></button>
+      <button type="button" id="fixPhoneBtn">${esc(v.fixPhone)}</button>
+    </div>
+    <button class="btn btn-primary" id="verifyBtn">${esc(v.cta)}</button>
+  `;
+  const code = document.getElementById('fCode');
+  const vb   = document.getElementById('verifyBtn');
+  const rb   = document.getElementById('resendBtn');
+  code.focus();
+
+  /* "שלחו שוב" נפתח אחרי 60 שניות — פחות מזה והמטופל שולח שוב לפני
+     שה-SMS הראשון הספיק להגיע, ומשלם פעמיים. */
+  const tick = () => {
+    const left = Math.max(0, 60 - Math.round((Date.now() - state.otp.sentAt) / 1000));
+    if (left > 0) { rb.disabled = true; rb.textContent = v.resendIn.replace('{s}', left); }
+    else { rb.disabled = false; rb.textContent = v.resend; }
+    return left;
+  };
+  tick();
+  const timer = setInterval(() => { if (state.screen !== 's5v' || tick() === 0) clearInterval(timer); }, 1000);
+
+  const verify = () => {
+    const c = code.value.replace(/\D/g, '');
+    const bad = c.length !== 6;
+    code.classList.toggle('err', bad);
+    document.getElementById('eCode').classList.toggle('on', bad);
+    if (bad) { code.focus(); return; }
+    vb.disabled = true; const l = vb.textContent; vb.textContent = v.checking;
+    Store.confirmCode(c).then(r => {
+      if (r.ok) {
+        Track.step('otp_verified');
+        /* הפורמט של מסך 5 נשאר ב-state.form — ממשיכים ישר לכתיבה. */
+        vb.textContent = 'שומר…';
+        finalizeBooking(vb);
+        return;
+      }
+      vb.disabled = false; vb.textContent = l;
+      Track.step('otp_failed', { reason: r.code });
+      if (r.code === 'auth/invalid-verification-code') {
+        code.classList.add('err'); document.getElementById('eCode').classList.add('on');
+        code.select();
+      } else {
+        alert(otpErrorText(r.code));
+      }
+    });
+  };
+  vb.onclick = verify;
+  code.onkeydown = (e) => { if (e.key === 'Enter') verify(); };
+  code.oninput  = () => { if (code.value.replace(/\D/g, '').length === 6) verify(); };
+
+  rb.onclick = () => {
+    rb.disabled = true; rb.textContent = v.sending;
+    Store.sendCode(state.otp.phone).then(r => {
+      if (r.ok) { state.otp.sentAt = Date.now(); Track.step('otp_resent'); tick(); code.value = ''; code.focus(); }
+      else { tick(); alert(otpErrorText(r.code)); }
+    });
+  };
+  document.getElementById('fixPhoneBtn').onclick = () => go('s5');
+}
+
+/* ── הכתיבה עצמה: תפיסת מטופל → סלוט + תור ──
+   עד 27.12.2026 זה היה החלק השני של submit(). הופרד כדי ששער אימות
+   הנייד יוכל לקרוא לו גם ממסך הקוד. btn הוא הכפתור שמציג "שומר…". */
+function finalizeBooking(btn) {
+  const g = (id) => document.getElementById(id);
+  const s = svc();
   btn.disabled = true;
   const label = btn.textContent;
   btn.textContent = 'שומר…';
@@ -1742,6 +2004,12 @@ function buildAppointment() {
        ריק אינו חוקי בחוקי Firestore. לכן 'none' כברירת מחדל. */
     phone_norm: normPhone(state.form.phone) || 'none',
     id_norm:    normId(state.form.idnum)    || 'none',
+    /* ── אימות הנייד ─────────────────────────────────────────────────
+       phone_e164 חייב להיות זהה ל-phone_number באסימון ההזדהות —
+       חוקי Firestore בודקים זאת (27.12.2026). auth_uid לתחקור. */
+    phone_e164: Store.toE164(state.form.phone) || null,
+    phone_verified_at: new Date(),
+    auth_uid: Store.verifiedUid(),
     status: 'pending',
     status_changed_at: null,
     cancel_reason: null,
