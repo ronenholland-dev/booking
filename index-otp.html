@@ -1044,7 +1044,7 @@ const Store = (() => {
     if (CONFIG.demoMode) return null;
     if (ready) return ready;
     ready = (async () => {
-      const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+      const appMod = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js');
       /* ⚠️ אפליקציה בשם, לא ברירת המחדל. staff.html רץ על אותו דומיין
          ושומר את התחברות הצוות תחת המפתח של [DEFAULT]. אם גם המטופל
          היה מתחבר (אימות הנייד) תחת [DEFAULT], הוא היה דורס את ההתחברות
@@ -1059,7 +1059,7 @@ const Store = (() => {
          שהמסך ייתקע. במצב Monitor ממילא שום דבר לא נחסם. */
       if (CONFIG.appCheckKey) {
         try {
-          const ac = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js');
+          const ac = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js');
           ac.initializeAppCheck(app, {
             provider: new ac.ReCaptchaEnterpriseProvider(CONFIG.appCheckKey),
             isTokenAutoRefreshEnabled: true
@@ -1070,7 +1070,7 @@ const Store = (() => {
         }
       }
 
-      fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+      fs = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');
       db = fs.getFirestore(app);
       Debug.log('firestore connected', CONFIG.firebase.projectId);
 
@@ -1078,13 +1078,19 @@ const Store = (() => {
          שכישלון כאן (חוסם פרסומות שמפיל את reCAPTCHA) לא ימנע את טעינת
          הלוח; הכישלון יתגלה רק בשלב שליחת הקוד, עם הודעה ברורה. */
       try {
-        au = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
+        au = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js');
         /* inMemoryPersistence: האימות חי רק עד שהדף נסגר. לא נכתב דבר
            ל-IndexedDB/localStorage, ולכן אינו נוגע בהתחברות הצוות ואינו
            נשאר במכשיר משותף. למטופל שרענן את הדף פשוט יישלח קוד מחדש. */
         auth = au.initializeAuth(app, { persistence: au.inMemoryPersistence,
                                         popupRedirectResolver: undefined });
         auth.languageCode = 'he';          // ה-SMS של Firebase יישלח בעברית
+        /* reCAPTCHA Enterprise לאימות הטלפון (Fraud Defense → SMS defense,
+           הופעל בקונסולה 27.12.2026). בלי זה Firebase נופל ל-reCAPTCHA v2
+           הישן, ושכבת מניעת ההונאה שלו חסמה שליחה למספרים ישראליים
+           אמיתיים עם auth/error-code:-39 (503). דורש SDK 11+. */
+        try { await au.initializeRecaptchaConfig(auth); Debug.log('recaptcha enterprise config ok'); }
+        catch (e) { Debug.log('recaptcha config נכשל (ממשיכים עם v2)', String(e && e.code || e)); }
         Debug.log('auth ready');
       } catch (e) {
         Debug.log('auth לא נטען', String(e && e.message || e));
