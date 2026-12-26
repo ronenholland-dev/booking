@@ -8,6 +8,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- reCAPTCHA Enterprise — נטען פעם אחת, כאן, לפני כל ספריית Firebase.
+     שני צרכנים משתמשים באותו מפתח: App Check (Firestore) ואימות הטלפון
+     ב-SMS (Fraud Defense). כשכל אחד מהם טען את הסקריפט בעצמו, השני קיבל
+     "Invalid site key or not loaded in api.js" (27.12.2026). המפתח זהה
+     ל-CONFIG.appCheckKey למטה — לשנות בשני המקומות יחד. -->
+<script src="https://www.google.com/recaptcha/enterprise.js?render=6LceMa8tAAAAAIf6It6jVqo6eKwDCZAhO0JkE543&hl=iw"></script>
 
 <!-- ══════════════════════════════════════════════════════════════════
      Google Tag Manager — קונטיינר GTM-TW674CWJ
@@ -1052,6 +1058,19 @@ const Store = (() => {
          הזמנת ניסיון, staff.html הציג "אין תורים". השם הנפרד + אחסון
          בזיכרון בלבד (למטה) מבודדים את השניים לחלוטין. */
       const app = appMod.initializeApp(CONFIG.firebase, 'patient-booking');
+
+      /* ממתינים לסקריפט של reCAPTCHA Enterprise שנטען ב-<head>, כדי
+         ש-App Check ואימות הטלפון ימצאו אותו מוכן ולא יטענו עותק משלהם. */
+      await new Promise((resolve) => {
+        const t0 = Date.now();
+        const poll = () => {
+          const g = window.grecaptcha && window.grecaptcha.enterprise;
+          if (g && g.ready) { g.ready(resolve); return; }
+          if (Date.now() - t0 > 6000) { Debug.log('recaptcha script לא נטען בזמן'); resolve(); return; }
+          setTimeout(poll, 50);
+        };
+        poll();
+      });
 
       /* App Check — חייב לרוץ לפני הפנייה הראשונה ל-Firestore, אחרת
          הבקשות יוצאות בלי אסימון. נכשל בשקט: אם reCAPTCHA לא נטען
