@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<title>otp-test</title>
+<script src="https://www.google.com/recaptcha/enterprise.js?render=6Lc1uFEuAAAAAE-6c8-Ex_nkXRxwRDQoYU2smy53"></script>
+</head><body style="font-family:sans-serif;padding:20px">
+<h3>otp-test (בדיקה פנימית)</h3>
+<pre id="log"></pre>
+<div id="rc"></div>
+<script type="module">
+const L = (m) => { document.getElementById('log').textContent += m + '\n'; window._LOG = (window._LOG||[]).concat([m]); };
+window._run = async (phone) => {
+  try {
+    const V = '11.10.0';
+    const appM = await import('https://www.gstatic.com/firebasejs/' + V + '/firebase-app.js');
+    const au = await import('https://www.gstatic.com/firebasejs/' + V + '/firebase-auth.js');
+    const app = appM.initializeApp({ apiKey: 'AIzaSyCCjGaou3W0izd_Y2MYLmJ-8flPTM3F-Lk', authDomain: 'holland-booking.firebaseapp.com', projectId: 'holland-booking' }, 'otp-test');
+    const auth = au.initializeAuth(app, { persistence: au.inMemoryPersistence });
+    auth.languageCode = 'he';
+    await new Promise(r => grecaptcha.enterprise.ready(r));
+    L('grecaptcha ready');
+    await au.initializeRecaptchaConfig(auth);
+    L('config: ' + JSON.stringify(auth._getRecaptchaConfig && auth._getRecaptchaConfig()));
+    const ver = new au.RecaptchaVerifier(auth, 'rc', { size: 'invisible' });
+    const t0 = Date.now();
+    const conf = await au.signInWithPhoneNumber(auth, phone, ver);
+    window._conf = conf;
+    L('SENT ok in ' + (Date.now() - t0) + 'ms, verificationId=' + (conf.verificationId || '').slice(0, 8));
+  } catch (e) { L('ERR ' + (e.code || e.message || e)); }
+};
+L('ready');
+</script>
+</body></html>
