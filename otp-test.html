@@ -4,7 +4,7 @@
 <script src="https://www.google.com/recaptcha/enterprise.js?render=6Lc1uFEuAAAAAE-6c8-Ex_nkXRxwRDQoYU2smy53"></script>
 </head><body style="font-family:sans-serif;padding:20px">
 <h3>otp-test (בדיקה פנימית)</h3>
-<pre id="log"></pre>
+<input id="ph" value="0528800325" style="font-size:18px;padding:8px"> <button id="go" style="font-size:18px;padding:8px 16px">שלח SMS</button><pre id="log"></pre>
 <div id="rc"></div>
 <script type="module">
 const L = (m) => { document.getElementById('log').textContent += m + '\n'; window._LOG = (window._LOG||[]).concat([m]); };
@@ -27,6 +27,7 @@ window._run = async (phone) => {
     L('SENT ok in ' + (Date.now() - t0) + 'ms, verificationId=' + (conf.verificationId || '').slice(0, 8));
   } catch (e) { L('ERR ' + (e.code || e.message || e)); }
 };
+document.getElementById('go').onclick=()=>{const p=document.getElementById('ph').value.replace(/\D/g,'');window._run('+972'+p.slice(1))};
 L('ready');
 </script>
 </body></html>
