@@ -1045,7 +1045,13 @@ const Store = (() => {
     if (ready) return ready;
     ready = (async () => {
       const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
-      const app = appMod.initializeApp(CONFIG.firebase);
+      /* ⚠️ אפליקציה בשם, לא ברירת המחדל. staff.html רץ על אותו דומיין
+         ושומר את התחברות הצוות תחת המפתח של [DEFAULT]. אם גם המטופל
+         היה מתחבר (אימות הנייד) תחת [DEFAULT], הוא היה דורס את ההתחברות
+         של עתליה באותו דפדפן — ראינו את זה בבדיקה ב-27.12.2026: אחרי
+         הזמנת ניסיון, staff.html הציג "אין תורים". השם הנפרד + אחסון
+         בזיכרון בלבד (למטה) מבודדים את השניים לחלוטין. */
+      const app = appMod.initializeApp(CONFIG.firebase, 'patient-booking');
 
       /* App Check — חייב לרוץ לפני הפנייה הראשונה ל-Firestore, אחרת
          הבקשות יוצאות בלי אסימון. נכשל בשקט: אם reCAPTCHA לא נטען
@@ -1073,7 +1079,11 @@ const Store = (() => {
          הלוח; הכישלון יתגלה רק בשלב שליחת הקוד, עם הודעה ברורה. */
       try {
         au = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
-        auth = au.getAuth(app);
+        /* inMemoryPersistence: האימות חי רק עד שהדף נסגר. לא נכתב דבר
+           ל-IndexedDB/localStorage, ולכן אינו נוגע בהתחברות הצוות ואינו
+           נשאר במכשיר משותף. למטופל שרענן את הדף פשוט יישלח קוד מחדש. */
+        auth = au.initializeAuth(app, { persistence: au.inMemoryPersistence,
+                                        popupRedirectResolver: undefined });
         auth.languageCode = 'he';          // ה-SMS של Firebase יישלח בעברית
         Debug.log('auth ready');
       } catch (e) {
